@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>心理学実験：ミューラー・リヤー錯視（ブレンターノ型）</title>
+    <style>
+        body { font-family: sans-serif; text-align: center; background: #f9f9f9; padding-top: 40px; color: #333; }
+        #canvas-container { background: white; margin: 30px auto; width: 600px; height: 300px; border: 1px solid #ddd; position: relative; border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,0.05); }
+        .base-line-long { position: absolute; height: 2px; background: black; top: 150px; left: 100px; }
+        .arrow-part { position: absolute; width: 30px; height: 2px; background: black; transform-origin: left center; }
+        #correct-line { position: absolute; width: 3px; height: 60px; background: red; top: 120px; display: none; z-index: 10; left: 300px; }
+        #controls { margin-top: 40px; }
+        button { padding: 12px 24px; font-size: 18px; cursor: pointer; margin: 10px; border-radius: 5px; border: 1px solid #ccc; background: #fff; }
+        #send-btn { background-color: #28a745; color: white; border: none; font-weight: bold; }
+        #send-btn:disabled { background-color: #ccc; }
+        .trial-info { font-size: 1.2em; font-weight: bold; color: #007bff; margin-top: 20px; }
+        .feedback-area { margin-top: 20px; font-weight: bold; color: #d9534f; min-height: 80px; }
+    </style>
+</head>
+<body>
+
+    <h2>ミューラー・リヤー錯視：ブレンターノ型</h2>
+    
+    <div id="setup-view">
+        <p>学籍番号を入力してください</p>
+        <input type="text" id="student_id" style="padding: 10px; font-size: 16px; border-radius: 4px; border: 1px solid #ccc;">
+        <button onclick="startExp()">実験開始</button>
+    </div>
+
+    <div id="exp-view" style="display:none;">
+        <p>中央の矢羽を境に、<strong>「左右の線の長さが同じ」</strong>に見えるまで長くしてください。</p>
+        <div id="canvas-container">
+            <div id="main-line" class="base-line-long"></div>
+            <div style="left: 100px; top: 150px; transform: rotate(45deg);" class="arrow-part"></div>
+            <div style="left: 100px; top: 150px; transform: rotate(-45deg);" class="arrow-part"></div>
+            <div style="left: 200px; top: 150px; transform: rotate(135deg);" class="arrow-part"></div>
+            <div style="left: 200px; top: 150px; transform: rotate(-135deg);" class="arrow-part"></div>
+            <div id="right-arrow-top" style="top: 150px; transform: rotate(45deg);" class="arrow-part"></div>
+            <div id="right-arrow-bottom" style="top: 150px; transform: rotate(-45deg);" class="arrow-part"></div>
+            <div id="correct-line"></div>
+        </div>
+
+        <div id="controls">
+            <button onmousedown="startAdjust()" onmouseup="stopAdjust()" ontouchstart="startAdjust()" ontouchend="stopAdjust()">長くする</button>
+            <button id="send-btn" onclick="trialEnd()">決定</button>
+        </div>
+
+        <p class="trial-info">試行: <span id="trial-num">1</span> / 3</p>
+        <div id="feedback-area" class="feedback-area"></div>
+    </div>
+
+    <script>
+        const ENDPOINT = "https://script.google.com/macros/s/AKfycbxW8Ufz4mkoJXm9h2qL_mAVfpH1qhaJ8uDWh0XenhRS8gkyX7k0GcBguJHFDeNevFgc/exec";
+        let trial = 1; let results = []; let currentRightWidth = 40; const leftWidth = 100; let timer = null; let isSubmitting = false;
+
+        function startExp() {
+            if(!document.getElementById('student_id').value) return alert("IDを入力してください");
+            document.getElementById('setup-view').style.display = 'none';
+            document.getElementById('exp-view').style.display = 'block';
+            updateDisplay();
+        }
+
+        function startAdjust() { if (timer || isSubmitting) return; timer = setInterval(() => { currentRightWidth += 0.5; updateDisplay(); }, 30); }
+        function stopAdjust() { clearInterval(timer); timer = null; }
+
+        function updateDisplay() {
+            document.getElementById('main-line').style.width = (leftWidth + currentRightWidth) + "px";
+            const rightPos = 100 + leftWidth + currentRightWidth;
+            document.getElementById('right-arrow-top').style.left = rightPos + "px";
+            document.getElementById('right-arrow-bottom').style.left = rightPos + "px";
+        }
+
+        function trialEnd() {
+            if (isSubmitting) return;
+            const illusionAmount = Math.round((currentRightWidth - leftWidth) * 10) / 10;
+            results.push(illusionAmount);
+            if (trial < 3) {
+                alert(`試行 ${trial} 完了。次へ進みます。`);
+                trial++; document.getElementById('trial-num').innerText = trial;
+                currentRightWidth = 40; updateDisplay();
+            } else { showFinalFeedback(); }
+        }
+
+        function showFinalFeedback() {
+            isSubmitting = true;
+            document.getElementById('send-btn').disabled = true;
+            document.getElementById('correct-line').style.display = 'block';
+            const area = document.getElementById('feedback-area');
+            area.innerHTML = `【実験終了】正解は赤い線の位置（100px）でした。<br>あなたの錯視量：<br>1回目: ${results[0]} px / 2回目: ${results[1]} px / 3回目: ${results[2]} px`;
+            setTimeout(() => { submitData(); }, 1000);
+        }
+
+        function submitData() {
+            const id = document.getElementById('student_id').value;
+            const payload = { id: id, task1: results[0], task2: results[1], task3: results[2] };
+            fetch(ENDPOINT, { method: "POST", mode: "no-cors", body: JSON.stringify(payload) })
+            .then(() => {
+                alert(`データを送信しました！\n忘れないうちにノートにメモしてください。\n\n【あなたの結果】\n1回目: ${results[0]} px\n2回目: ${results[1]} px\n3回目: ${results[2]} px`);
+                location.reload();
+            }).catch(err => {
+                alert(`送信エラーですが、結果は画面に表示されています。\n値をメモして先生に報告してください。\n1回目: ${results[0]}, 2回目: ${results[1]}, 3回目: ${results[2]}`);
+                isSubmitting = false;
+            });
+        }
+    </script>
+</body>
+</html>
